@@ -831,6 +831,9 @@ try {
                     $updatedCount = 0;
                     $insertedCount = 0;
                     $deliverPackageCount = 0;
+                    $autoAddedCount = 0;
+                    $autoSkippedCount = 0;
+                    $autoAddedNames = [];
                     $foundModuleIds = [];
                     
                     // 如果同步到deliver_package表，直接使用delivery_id作为delivery_record_id
@@ -974,6 +977,17 @@ try {
                         }
                     }
 
+                    // 自动补齐项目模块：交付记录里出现、但项目模块表中还没有记录的模块（按 module_id 对应）
+                    if ($syncToDeliverPackage && $deliveryRecordId) {
+                        if (file_exists(__DIR__ . '/../lib/project-modules.php')) {
+                            require_once __DIR__ . '/../lib/project-modules.php';
+                        }
+                        $autoResult = ensureProjectModulesForDelivery($db, $projectId, $deliveryRecordId);
+                        $autoAddedCount = $autoResult['added'];
+                        $autoAddedNames = $autoResult['names'];
+                        $autoSkippedCount = $autoResult['skipped'];
+                    }
+
                     // 根据deliver_package同步project_modules表（只同步有build_id的模块）
                     if ($syncToDeliverPackage && $deliveryRecordId) {
                         $projectModuleUpdatedCount = 0;
@@ -1042,6 +1056,12 @@ try {
                         if ($abandonedCount > 0) {
                             $message .= "，设置{$abandonedCount}个多余模块状态为已放弃";
                         }
+                        if ($autoAddedCount > 0) {
+                            $message .= "，自动补充项目模块{$autoAddedCount}个";
+                        }
+                        if ($autoSkippedCount > 0) {
+                            $message .= "（{$autoSkippedCount}个模块因模块库中不存在被跳过）";
+                        }
                     } else {
                         $message = "CRP数据获取完成：处理{$processedCount}个模块";
                     }
@@ -1055,7 +1075,10 @@ try {
                                 'updated' => $updatedCount,
                                 'inserted' => $insertedCount,
                                 'deliver_package' => $deliverPackageCount,
-                                'abandoned' => $abandonedCount
+                                'abandoned' => $abandonedCount,
+                                'auto_added' => $autoAddedCount,
+                                'auto_added_names' => $autoAddedNames,
+                                'auto_skipped' => $autoSkippedCount
                             ],
                             'debug_info' => $debugInfo
                         ],

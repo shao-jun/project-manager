@@ -4629,6 +4629,16 @@ async function syncDeliveryCrpTopic(deliveryId, btn) {
             if (summary.cleared > 0) {
                 message += `\n- 清理过期模块：${summary.cleared}个`;
             }
+            if (summary.auto_added > 0) {
+                message += `\n- 自动补充到项目模块：${summary.auto_added}个`;
+                const names = (summary.auto_added_names || []).slice(0, 8);
+                if (names.length > 0) {
+                    message += `\n  （${names.join('、')}${summary.auto_added > 8 ? ' 等' : ''}）`;
+                }
+            }
+            if (summary.auto_skipped > 0) {
+                message += `\n- 未能补充（模块库中无对应模块ID）：${summary.auto_skipped}个`;
+            }
             alert(message);
             // 重新加载交付记录列表以显示更新后的信息（包括主题名称）
             loadProjectDeliveries(currentProjectId);
