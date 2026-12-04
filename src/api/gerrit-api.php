@@ -1498,7 +1498,37 @@ function exportTestInfoExcel($deliveryId, $db) {
 }
 
 /**
- * 处理 .xlsx 格式的模板文件
+ * 把交付记录里的仓库地址转换成 Excel 里要填的 deb 源格式
+ *
+ * 单个仓库:  deb  [trusted=yes] <url>  unstable <组件>
+ * 多个仓库:  以分号（或换行）分隔，每个仓库一行
+ * 组件:      仓库路径里带 nonfree 的用 non-free，其余用 main
+ *
+ * @param string $repoAddr 数据库里存的仓库地址（可能多个，用分号分隔）
+ * @return string
+ */
+function formatRepoSourcesForExcel($repoAddr) {
+    if (empty($repoAddr)) {
+        return '';
+    }
+
+    // 分号/换行 分隔多个仓库，去空去重（保持原顺序）
+    $urls = preg_split('/[;\r\n]+/', (string)$repoAddr);
+    $lines = [];
+    foreach ($urls as $url) {
+        $url = trim($url);
+        if ($url === '' || in_array($url, $lines, true)) {
+            continue;
+        }
+        $component = (stripos($url, 'nonfree') !== false) ? 'non-free' : 'main';
+        $lines[] = "deb  [trusted=yes] {$url}  unstable {$component}";
+    }
+
+    return implode("\n", $lines);
+}
+
+/**
+ * 处理.xlsx模板（填充主题信息、仓库地址、日期和ChangeLog）
  */
 function processXlsxTemplate($templatePath, $outputPath, $deliveryRecord, $packageInfo, $pmsData) {
     try {
@@ -1529,8 +1559,8 @@ function processXlsxTemplate($templatePath, $outputPath, $deliveryRecord, $packa
         // 准备填充数据 - 主题名称和主题地址
         $projectInfo = "主题名称：" . ($deliveryRecord['crp_name'] ?? '') . "\n主题地址：" . ($deliveryRecord['crp_addr'] ?? '');
         
-        // 准备填充数据 - 仓库地址
-        $repoAddr = $deliveryRecord['repo_addr'] ?? ($deliveryRecord['project_repo'] ?? '');
+        // 准备填充数据 - 仓库地址（转成 deb 源格式，多仓库分行）
+        $repoAddr = formatRepoSourcesForExcel($deliveryRecord['repo_addr'] ?? ($deliveryRecord['project_repo'] ?? ''));
         
         // 准备填充数据 - 当前日期
         $currentDate = date('Y-m-d');
@@ -1664,7 +1694,7 @@ function fillCellB7($xmlContent, $repoAddr) {
                 $styleAttr = ' s="' . $styleMatch[1] . '"';
             }
             
-            $newCell = '<c r="B7"' . $styleAttr . ' t="inlineStr"><is><t>' . htmlspecialchars($repoAddr, ENT_XML1) . '</t></is></c>';
+            $newCell = '<c r="B7"' . $styleAttr . ' t="inlineStr"><is><t xml:space="preserve">' . htmlspecialchars($repoAddr, ENT_XML1) . '</t></is></c>';
             
             // 检查是否已有B7单元格（支持自闭合和非自闭合标签）
             if (strpos($rowContent, 'r="B7"') === false) {
@@ -1681,7 +1711,7 @@ function fillCellB7($xmlContent, $repoAddr) {
             return str_replace($matches[0], $newRow, $xmlContent);
         } else {
             // 第7行不存在，创建第7行和B7单元格
-            $newRow = '<row r="7"><c r="B7" t="inlineStr"><is><t>' . htmlspecialchars($repoAddr, ENT_XML1) . '</t></is></c></row>';
+            $newRow = '<row r="7"><c r="B7" t="inlineStr"><is><t xml:space="preserve">' . htmlspecialchars($repoAddr, ENT_XML1) . '</t></is></c></row>';
             
             // 找到合适的位置插入
             $pattern = '/<\/sheetData>/';
